@@ -634,7 +634,7 @@ Decisions: D168. `[G12]` covers the failure handling.
 - **Pause** saves `seconds_left` and replaces the whole screen. It changes no `status` (D388). The pause screen shows the time left, the answered and **Flagged** counts, any notices, and "Resume". Question, choices and navigator are hidden. There is no limit on pauses.
 - **Resume** starts the clock and returns to the question the user left. It makes no server call.
 - An unfinished test always opens on the pause screen. After an unclean close the clock stands at the last saved `seconds_left`, so a crash loses only the clock time since the last save.
-- **Discard** sits on the pause screen only, as a "Discard test…" link under Resume, followed by a confirm. It sets `status` `discarded`, clears `MockTestItems` at once and writes no `Attempts`.
+- **Discard** sits on the pause screen only, as a "Discard test…" link under Resume, followed by a confirm. It sets `status` `discarded`, clears `MockTestItems` at once and writes no `Attempts`. When a cut-off [submit](#submit) already appended the test's `Attempts`, Discard finishes that submit from step 2 instead, and the test is `submitted`. The home screen then shows "This test was already submitted, so it was scored, not discarded. See Mock Test history."
 - **At zero** the test submits itself with no confirm. It first closes any open panel or modal, saving an open note.
 
 ### Submit confirm
@@ -798,7 +798,7 @@ The client calls the server only through the functions below, over `google.scrip
 | `startMockTest(count, minutes)` | samples, writes the test and its items | the test, with any notice, or an error when a test is already `in_progress` |
 | `getMockTest()` | reconciles, then reads the unfinished test | the test, for the pause screen, with any notice and the current bank rows of its reset items, or `discarded` when the reconcile dropped every item |
 | `saveMockTest(changes, secondsLeft)` | writes changed items and the clock; Pause calls it too (D393) | ok, or `not_unfinished` when no test is `in_progress` |
-| `discardMockTest()` | sets `discarded`, clears the items | ok |
+| `discardMockTest()` | sets `discarded`, clears the items; finishes a cut-off submit instead | ok, `submitted` with a notice when it finished a cut-off submit, or `not_unfinished` when no test is `in_progress` |
 | `submitMockTest(changes, secondsLeft, timedOut)` | the [submit](#submit) | the `test_id` and the changed `QuestionState` rows, or the unfinished test, for the pause screen, with a notice and the current bank rows of its reset items, or `discarded` when the reconcile dropped every item |
 | `getResults(testId)` | reads, builds the [Score by Section](#score-by-section) breakdown | the `MockTests` row, its `Attempts` rows, and the breakdown: **Section** rows each with its **Subdomain** rows, the "Not in bank" row when one exists, and the Total row; every row holds correct, count and percent (D389) |
 | `getReviewList(filter)` | builds one [Review mode](#filter-bar) list | the question IDs of that filter, in its order (D389), and the four filter counts (D392) |

@@ -85,8 +85,11 @@ function appsScriptAdapter_() {
       rewrite: function (name, rows) {
         var sh = sheet(name);
         var headers = headerOf(sh);
-        clearBelowHeader(sh, headers.length);
-        writeBlock(sh, 2, toValues(headers, rows));
+        // One write call, with blanks over leftover rows and no clear first, so a
+        // failed write never leaves the tab empty.
+        var values = toValues(headers, rows);
+        while (values.length < sh.getLastRow() - 1) values.push(headers.map(function () { return ''; }));
+        writeBlock(sh, 2, values);
       },
       clearBody: function (name) {
         var sh = sheet(name);

@@ -281,6 +281,17 @@ test('a submit call on a test whose step 1 already ran finishes it without appen
   for (const t of TABS) assert.deepEqual(cut.fake.values(t), live.fake.values(t), t);
 });
 
+// The client offers Discard after a failed submit, and says nothing is scored.
+test('load changes nothing on a test the user discarded after a cut-off submit', () => {
+  const { cut } = cutAfterStep1();
+  const res = cut.server.discardMockTest();
+  assert.equal(res.submitted, true);
+  assert.equal(res.notices.length, 1);
+  const afterDiscard = TABS.map((t) => cut.fake.values(t));
+  assert.equal(cut.server.load().screen, 'home');
+  assert.deepEqual(TABS.map((t) => cut.fake.values(t)), afterDiscard);
+});
+
 test('load with the lock held during a recovery returns busy and writes nothing', () => {
   const { cut } = cutAfterStep1();
   const before = TABS.map((t) => cut.fake.values(t));
