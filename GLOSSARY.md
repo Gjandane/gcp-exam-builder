@@ -17,7 +17,7 @@ A known question site that gets its own reusable scraper script.
 _Avoid_: Target site, source site
 
 **Uncertain answer**:
-An answer the source itself marks as unclear or disputed, one where two sources disagree, or one from a source not trusted for answers that no trusted source matches. An LLM answer given with `low` confidence to a question that had none is also one, and so is a user answer the LLM disputes, or an LLM answer that a user-written explanation contradicts. A re-check confirm with `high` confidence clears it, even while sources still disagree.
+An answer the source itself marks as unclear or disputed, one where two sources disagree, or one from a source not trusted for answers that no trusted source matches. An LLM answer given with `low` confidence to a question that had none is also one, and so is a user answer the LLM disputes, or an LLM answer that a user-written explanation or a later source answer contradicts. A re-check confirm with `high` confidence clears it, even while sources still disagree.
 _Avoid_: Unverified answer, weak answer
 
 **Batch**:

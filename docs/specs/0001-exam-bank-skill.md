@@ -584,7 +584,7 @@ Then, on every row touched in this run:
 - Stored answer `[G4]`: ticks from a `given` record without `unsure` win on any row: `answer` = the ticks, `answer_by: user`. When that changes the stored answer, the LLM-written explanations are cleared so step 8 writes them for the ticks (D100, D360). On rows whose `answer_by` is not `llm`, otherwise: ticks with `unsure`, else the first trusted source's `site_answer`, else the first untrusted source's. `answer_by` is `user` or `source`.
 - Stored explanations, where no LLM text exists `[G14]`: the user's `Why:` lines, else the first source that gives one explanation for every choice.
 - `uncertain` becomes TRUE when a rule below fires. `merge` never sets it FALSE on an existing row `[G3]`. New rows start FALSE.
-- `answer_checked_at` is cleared when a new or changed source answer differs from the stored answer.
+- `answer_checked_at` is cleared when a new or changed source answer differs from the stored answer. When the stored answer is the LLM's, rule 5 below also fires, so `answers` takes the row again.
 - `updated_at` is set when question text, choices, answer or explanations changed.
 
 **Uncertain answer** rules:
@@ -593,6 +593,7 @@ Then, on every row touched in this run:
 2. A source record's `site_answer` differs from its own `community_answer` (D93).
 3. The answer comes from a source with `answers_trusted: false`, and no trusted source gives the same letters (D94) `[G4]`. `given` and `created` count as trusted (D125).
 4. A `given` record has `unsure` true (D86).
+5. A new or changed source answer differs from a stored answer with `answer_by: llm`.
 
 Edits to a `given` block:
 
