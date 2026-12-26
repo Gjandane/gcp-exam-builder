@@ -5,7 +5,7 @@ Reviewed: 2026-11-17
 
 Build-ready spec for the Apps Script study app. The app runs over one Google Sheet per exam, reads the **Question bank** the skill exports ([0001](0001-exam-bank-skill.md)), and offers **Review mode** and the **Mock Test**.
 
-Sources: decisions D6 to D9, D12, D17, D18, D23, D28, D32, D39, D42, D146 to D226, D254 to D265, D268 to D340, D346, D362 to D378, D388 to D393 in `.scratch/gcp-exam-sim/interview-log.md`, ADR 0001 and ADR 0003 in `docs/adr/`, vocabulary in `GLOSSARY.md`, the three prototypes in `.scratch/gcp-exam-sim/prototypes/`.
+Sources: decisions D6 to D9, D12, D17, D18, D23, D28, D32, D39, D42, D146 to D226, D254 to D265, D268 to D340, D346, D362 to D378, D388 to D393 in `.scratch/gcp-exam-sim/interview-log.md`, ADR 0001 and ADR 0003 in `docs/adr/`, vocabulary in `GLOSSARY.md`, the three prototypes in `.scratch/gcp-exam-sim/prototypes/`. The `.scratch/gcp-exam-sim/` files this spec cites are not in this repo.
 
 ## How to read this spec
 
@@ -39,7 +39,7 @@ app/
   client/*.html          one page: markup, styles and client script as HtmlService includes
   tests/*.test.js        Node tests, never pushed
   .claspignore           excludes tests/ and package.json
-  package.json           one script: "test": "node --test tests/"
+  package.json           one script: "test": "node --test tests/*.test.js"
   .clasp.json            gitignored, holds the script ID
   .clasp-<slug>.json     gitignored, one per further exam
 ```
@@ -48,7 +48,7 @@ The file split inside `server/` and `client/` is the builder's call `[G1]`. Thes
 
 - No npm dependency and no CDN script or stylesheet. Plain JavaScript on the V8 runtime, plain HTML and CSS.
 - Server files load in Apps Script as global scripts and in Node through an export guard, so the same file runs in both.
-- All sheet, property, lock, clock and random access goes through one adapter, see [Server interface](#server-interface).
+- In `server.js` and `sampler.js`, all sheet, property, lock, clock and random access goes through one adapter, see [Adapter](#adapter). `main.js`, the Apps Script entry file, also calls Apps Script directly.
 - 0002 adds one line to the root `.gitignore`: `app/.clasp*.json`.
 
 Manifest:
@@ -634,7 +634,7 @@ Decisions: D168. `[G12]` covers the failure handling.
 - **Pause** saves `seconds_left` and replaces the whole screen. It changes no `status` (D388). The pause screen shows the time left, the answered and **Flagged** counts, any notices, and "Resume". Question, choices and navigator are hidden. There is no limit on pauses.
 - **Resume** starts the clock and returns to the question the user left. It makes no server call.
 - An unfinished test always opens on the pause screen. After an unclean close the clock stands at the last saved `seconds_left`, so a crash loses only the clock time since the last save.
-- **Discard** sits on the pause screen only, as a "Discard test…" link under Resume, followed by a confirm. It sets `status` `discarded`, clears `MockTestItems` at once and writes no `Attempts`.
+- **Discard** sits on the pause screen only, as a "Discard test…" link under Resume, followed by a confirm. It sets `status` `discarded`, clears `MockTestItems` at once and writes no `Attempts`. When a cut-off [submit](#submit) already appended the test's `Attempts`, Discard finishes that submit from step 2 instead, and the test is `submitted`. The home screen then shows "This test was already submitted, so it was scored, not discarded. See Mock Test history."
 - **At zero** the test submits itself with no confirm. It first closes any open panel or modal, saving an open note.
 
 ### Submit confirm
@@ -798,7 +798,7 @@ The client calls the server only through the functions below, over `google.scrip
 | `startMockTest(count, minutes)` | samples, writes the test and its items | the test, with any notice, or an error when a test is already `in_progress` |
 | `getMockTest()` | reconciles, then reads the unfinished test | the test, for the pause screen, with any notice and the current bank rows of its reset items, or `discarded` when the reconcile dropped every item |
 | `saveMockTest(changes, secondsLeft)` | writes changed items and the clock; Pause calls it too (D393) | ok, or `not_unfinished` when no test is `in_progress` |
-| `discardMockTest()` | sets `discarded`, clears the items | ok |
+| `discardMockTest()` | sets `discarded`, clears the items; finishes a cut-off submit instead | ok, `submitted` with a notice when it finished a cut-off submit, or `not_unfinished` when no test is `in_progress` |
 | `submitMockTest(changes, secondsLeft, timedOut)` | the [submit](#submit) | the `test_id` and the changed `QuestionState` rows, or the unfinished test, for the pause screen, with a notice and the current bank rows of its reset items, or `discarded` when the reconcile dropped every item |
 | `getResults(testId)` | reads, builds the [Score by Section](#score-by-section) breakdown | the `MockTests` row, its `Attempts` rows, and the breakdown: **Section** rows each with its **Subdomain** rows, the "Not in bank" row when one exists, and the Total row; every row holds correct, count and percent (D389) |
 | `getReviewList(filter)` | builds one [Review mode](#filter-bar) list | the question IDs of that filter, in its order (D389), and the four filter counts (D392) |
@@ -811,7 +811,7 @@ The client holds the bank, answers included. That is fine for one user studying 
 
 ### Adapter
 
-Server code touches Apps Script services through one adapter object and nowhere else:
+`server.js` and `sampler.js` touch Apps Script services through one adapter object and nowhere else. `main.js` calls them directly for the page, the menu, its dialogs and saving the web app URL. The adapter covers:
 
 - Tabs: read a tab as rows keyed by header, append rows, rewrite rows, clear a tab below its header, create a tab with headers.
 - Script properties: get and set.
@@ -828,7 +828,7 @@ Decisions: D376.
 
 Tests run in Node with `node --test`, which needs no dependency. Node 22 is already a prerequisite for clasp. They call the server functions of [Server interface](#server-interface) against the fake adapter and check two things only: what the function returns, and the rows left in the fake tabs. A good test here never calls an internal helper, never checks call order on the adapter, and would still pass after a rewrite of the server internals.
 
-The repo has no earlier tests to follow. 0001's scripts are not built yet.
+0001's scripts have their own pytest tests, see [0001, Tests](0001-exam-bank-skill.md#tests).
 
 Each test builds its sheet from small fixtures: a bank of a dozen rows across three **Sections**, a clock, a seed.
 

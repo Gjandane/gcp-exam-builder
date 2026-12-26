@@ -80,6 +80,7 @@ var WEIGHTS_HINT_ = "Paste the `section_weights` line that `/exam-bank <exam> ex
 var WEIGHTS_PREFIX_ = /^\s*section_weights:/;
 var MS_PER_DAY_ = 86400000;
 var BUSY_MESSAGE_ = 'The sheet is busy. Try again.';
+var ALREADY_SCORED_TEXT_ = 'This test was already submitted, so it was scored, not discarded. See Mock Test history.';
 var STATE_REBUILT_TEXT_ = 'The QuestionState tab was missing. Boxes and due dates were rebuilt from your attempts. Bookmarks and notes could not be recovered.';
 
 function makeServer_(adapter) {
@@ -1259,11 +1260,18 @@ function makeServer_(adapter) {
   }
 
   // Sets the unfinished test to discarded and clears the items. No Attempts.
+  // A test whose submit was cut off after step 1 has Attempts rows, which are
+  // never taken back, so it finishes from step 2 instead and says so.
   function discardMockTest() {
     return withWriteLock(function () {
       var rows = adapter.tabs.read(MOCK_TESTS_TAB_).rows;
       var row = unfinishedRow(rows);
       if (!row) return { error: 'not_unfinished', message: 'There is no unfinished Mock Test.' };
+      var attempts = testAttempts(row.test_id);
+      if (attempts.length) {
+        finishSubmit(rows, row, attempts);
+        return { submitted: true, notices: [ALREADY_SCORED_TEXT_] };
+      }
       row.status = 'discarded';
       adapter.tabs.rewrite(MOCK_TESTS_TAB_, rows);
       adapter.tabs.clearBody(MOCK_ITEMS_TAB_);

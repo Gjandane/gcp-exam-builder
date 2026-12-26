@@ -1,11 +1,11 @@
 # 0001: exam-bank skill
 
-Status: building
+Status: shipped
 Reviewed: 2026-11-17
 
 Build-ready spec for the `exam-bank` Claude Code skill. The skill builds one deduplicated, fully answered **Question bank** per exam and exports it as a CSV for the study app ([0002](0002-study-app.md)).
 
-Sources: decisions D1 to D361 and D379 to D387 in `.scratch/gcp-exam-sim/interview-log.md`, ADRs 0001 to 0004 in `docs/adr/`, vocabulary in `GLOSSARY.md`.
+Sources: decisions D1 to D361 and D379 to D387 in `.scratch/gcp-exam-sim/interview-log.md`, ADRs 0001 to 0004 in `docs/adr/`, vocabulary in `GLOSSARY.md`. The `.scratch/gcp-exam-sim/` files this spec cites are not in this repo.
 
 ## How to read this spec
 
@@ -296,9 +296,14 @@ A step with some **Batches** applied and some pending shows `in progress`. A ste
   "setup": {"passed_at": "2026-11-17T08:00:00Z"},
   "augment": {"opt_in": true, "asked_at": "2026-11-17T09:00:00Z"},
   "gates": {"examtopics": "Log in to ExamTopics in the open browser window, then rerun /exam-bank pmle scrape"},
-  "merged": {"sources/examtopics.jsonl": "<sha256>", "sources/given.jsonl": "<sha256>"}
+  "merged": {"sources/examtopics.jsonl": "<sha256>", "sources/given.jsonl": "<sha256>"},
+  "given_texts": {"g-001": ["<question text>", ["<choice A>", "<choice B>"]]},
+  "dispatch_waves": {"answers": ["answers-0007"]},
+  "dispatch": {"answers": {"answers-0006": {"accepted": ["q_3fa9c21b07de"], "rejected": {}, "parsed": true}}}
 }
 ```
+
+`dispatch_waves` holds the last wave printed per step. `dispatch` holds the outcome of each applied **Batch**, and `rejected` maps a question ID to its reason. `llm-scrape` and `augment` outcomes carry more fields.
 
 ### log.jsonl
 
@@ -321,7 +326,7 @@ Rules:
 - No subagent reads or writes `bank.jsonl`. A worker reads its input file and its worker file, and writes one result file.
 - A **Batch** id is `<step>-<4-digit sequence>`, for example `answers-0007`. In `tag`, `answers`, `explanations` and `recheck`, a **Batch** holds pending question IDs in bank order, `batch_size` each.
 - The manifest is a JSON array. An entry is never edited: `{batch_id, kind, items, attempt, retry_of, created_at}`. `kind` is the step name, or `create` / `verify` in `augment`. `items` are question IDs, a page reference, or a **Subdomain** with a count.
-- A **Batch** is pending when its entry has no valid result file and no later entry names it in `retry_of`. A result file is valid when it parses and its `batch_id` and `step` match the entry.
+- A **Batch** is waiting for a worker when `state.json` `dispatch` holds no outcome for it, it has no valid result file, and no later entry names it in `retry_of`. A result file is valid when it parses and its `batch_id` and `step` match the entry.
 - Retry: a **Batch** with no valid file is requeued as a new entry with `attempt` + 1 and `retry_of` set `[G17]`.
 - Partial result: the valid questions apply. The rejected ones go into a new **Batch** with `attempt` + 1 and `retry_of` set.
 - After attempt 3 nothing is requeued. The entry is `failed`, its open questions stay pending, and `state.md` lists it. A later invocation starts them again at attempt 1. `llm-scrape` differs: it drops the open questions and counts the page done, see [Step 3](#step-3-llm-scrape).
@@ -579,7 +584,7 @@ Then, on every row touched in this run:
 - Stored answer `[G4]`: ticks from a `given` record without `unsure` win on any row: `answer` = the ticks, `answer_by: user`. When that changes the stored answer, the LLM-written explanations are cleared so step 8 writes them for the ticks (D100, D360). On rows whose `answer_by` is not `llm`, otherwise: ticks with `unsure`, else the first trusted source's `site_answer`, else the first untrusted source's. `answer_by` is `user` or `source`.
 - Stored explanations, where no LLM text exists `[G14]`: the user's `Why:` lines, else the first source that gives one explanation for every choice.
 - `uncertain` becomes TRUE when a rule below fires. `merge` never sets it FALSE on an existing row `[G3]`. New rows start FALSE.
-- `answer_checked_at` is cleared when a new or changed source answer differs from the stored answer.
+- `answer_checked_at` is cleared when a new or changed source answer differs from the stored answer. When the stored answer is the LLM's, rule 5 below also fires, so `answers` takes the row again.
 - `updated_at` is set when question text, choices, answer or explanations changed.
 
 **Uncertain answer** rules:
@@ -588,6 +593,7 @@ Then, on every row touched in this run:
 2. A source record's `site_answer` differs from its own `community_answer` (D93).
 3. The answer comes from a source with `answers_trusted: false`, and no trusted source gives the same letters (D94) `[G4]`. `given` and `created` count as trusted (D125).
 4. A `given` record has `unsure` true (D86).
+5. A new or changed source answer differs from a stored answer with `answer_by: llm`.
 
 Edits to a `given` block:
 
@@ -914,7 +920,7 @@ One entry point, `python .claude/skills/exam-bank/scripts/eb.py <command> <exam>
 
 Writes to `bank.jsonl`, `state.json` and manifests go through a temp file and a rename. Only `merge` and `apply` write `bank.jsonl`.
 
-`eb.py` parses arguments and calls one module per concern, all in `scripts/`: `ids` (norm and ID), `intake`, `fetch`, `merge`, `batches` (forming and `apply`), `validate` (result-file and cell-text checks), `export`, `state`, `study_guide`. Each scraper in `scrapers/` exposes `parse_page(html: str, url: str) -> list[dict]`, kept apart from its Playwright driver.
+`eb.py` parses arguments. The work sits in one module per concern, all in `scripts/`: `setup`, `state`, `scrape`, `fetch`, `llm_scrape`, `intake`, `ids` (norm and ID), `merge`, `batches` (forming and `apply`), `validate` (result-file and cell-text checks), `augment`, `recheck`, `export`, `study_guide`, `store` (file reads and writes). Each site's scraper in `scrapers/` exposes `parse(html, url)`, which returns the records and the skipped items and is what `scrape` calls. It also exposes `parse_page(html: str, url: str) -> list[dict]`, which returns the records alone and is what the tests call. Both are kept apart from the Playwright driver.
 
 ## Tests
 

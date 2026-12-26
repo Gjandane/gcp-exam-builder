@@ -107,7 +107,7 @@ function openPause() {
   google.script.run
     .withSuccessHandler(function (res) {
       if (res && res.error) return showMessage(res.message);
-      if (res.discarded) return homeDiscarded(res.notices);
+      if (res.discarded) return homeWithoutTest(res.notices);
       if (!res.test) return homeWithTest(null);
       noteReimport(res.test, res);
       show(pauseScreen(res.test, res.notices || []));
@@ -124,8 +124,9 @@ function homeWithTest(test) {
   show(screens.home(homeData));
 }
 
-// Home with the notice that a re-import left the test with no question.
-function homeDiscarded(notices) {
+// Home with a notice on how the test ended: a re-import left it with no
+// question, or a discard found it already submitted.
+function homeWithoutTest(notices) {
   dropRun();
   homeData.mockTest = null;
   show((notices || []).map(function (n) { return noticeBanner(n); }).concat(screens.home(homeData)));
@@ -221,6 +222,8 @@ function discardConfirm(test, notices) {
           note.textContent = res.message;
           return;
         }
+        // A submit cut off earlier was finished instead: the notice says so.
+        if (res && res.submitted) return homeWithoutTest(res.notices);
         homeWithTest(null);
       })
       .withFailureHandler(function (err) {

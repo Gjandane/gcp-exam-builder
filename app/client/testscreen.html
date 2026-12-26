@@ -369,7 +369,7 @@ function submitTest(run, timedOut) {
       if (res && res.error === 'not_unfinished') { run.submitting = false; return staleTest(run); }
       if (res && res.error) return failed(res.message);
       // The bank changed: the server submitted nothing, or discarded the test.
-      if (res && res.discarded) return homeDiscarded(res.notices);
+      if (res && res.discarded) return homeWithoutTest(res.notices);
       if (res && res.unfinished) return showReimported(run, res);
       showSubmitted(run, res, timedOut);
     })

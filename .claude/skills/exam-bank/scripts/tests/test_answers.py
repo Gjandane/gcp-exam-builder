@@ -2,6 +2,7 @@ import pytest
 import store
 from test_batches import prepare
 from test_eb_cli import run_eb
+from test_merge import source_record, write_source
 
 
 def command(root, action):
@@ -143,3 +144,23 @@ def test_input_separates_answers_and_explanations_from_blind_questions(root):
                                      {'name': 'example-community', 'answer': ['A']}],
         'explanations': {'A': {'text': 'Source explanation', 'by': 'source'}},
         'explanation_blocks': ['Source block']}
+
+
+@pytest.mark.parametrize('later_answer,checked_again', [(['B'], False), (['A'], True)],
+                         ids=['agrees', 'contradicts'])
+def test_a_later_source_that_contradicts_an_llm_answer_reopens_the_question(
+        root, later_answer, checked_again):
+    folder = prepare(root, count=0)
+    write_source(root, 'examtopics', [source_record('examtopics', [])])
+    assert run_eb('merge', 'pmle', cwd=root).returncode == 0
+    command(root, 'batches')
+    [row] = store.read_jsonl(folder / 'bank.jsonl')
+    write_result(folder, good(row, answer=['B']))
+    command(root, 'apply')
+
+    write_source(root, 'certsafari', [source_record('certsafari', later_answer)])
+    assert run_eb('merge', 'pmle', cwd=root).returncode == 0
+    command(root, 'batches')
+
+    batches = [entry['items'] for entry in store.read_json(folder / 'batches/answers/manifest.json')]
+    assert batches == [[row['id']]] * (2 if checked_again else 1)

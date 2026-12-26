@@ -371,6 +371,8 @@ def merge_records(rows: list[dict], sources: list[tuple[str, list[dict]]], now: 
                 answer = _answer_texts(row, source[field])
                 if answer and answer != previous.get(field) and answer != stored:
                     row["answer_checked_at"] = ""
+                    if row["answer_by"] == "llm":
+                        row["uncertain"] = True
         _settle_tag(row, titles)
         if _content(row) != before[row["id"]]:
             row["updated_at"] = now
